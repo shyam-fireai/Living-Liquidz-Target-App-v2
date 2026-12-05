@@ -10,3 +10,5 @@ secrets.json
 
 # Streamlit secrets (Streamlit Cloud: paste into Settings -> Secrets instead)
 .streamlit/secrets.toml
+secrets.*.json
+!secrets.example.json

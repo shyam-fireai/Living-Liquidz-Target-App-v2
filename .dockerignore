@@ -1,5 +1,5 @@
 # Never bake secrets or local environments into the image
-secrets.json
+secrets*.json
 .env
 *.env
 .streamlit/secrets.toml
