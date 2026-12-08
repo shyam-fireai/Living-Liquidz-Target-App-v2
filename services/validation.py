@@ -194,7 +194,8 @@ def validate_upload(
                 rec[col] = parsed
             else:
                 if _is_blank(value):
-                    issues.append(Issue(line, col, "", "Missing value"))
+                    if col not in cfg.optional_keys:
+                        issues.append(Issue(line, col, "", "Missing value"))
                     rec[col] = ""
                 else:
                     rec[col] = str(value).strip().upper()

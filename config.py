@@ -33,6 +33,7 @@ class TableConfig:
     value_cols: tuple[str, ...]  # targets / incentives
     currency: bool  # format values as rupees
     editable: bool  # can be edited / uploaded directly
+    optional_keys: tuple[str, ...] = ()  # key columns that may be blank (saved as "")
 
     @property
     def columns(self) -> tuple[str, ...]:
@@ -74,6 +75,8 @@ TABLES: dict[str, TableConfig] = {
         value_cols=_value_cols("target_qty"),
         currency=False,
         editable=True,
+        # Brand targets are often set per item code only; the live data has these blank.
+        optional_keys=("series_group", "item_name", "pack_name"),
     ),
     DATE_BRANCH: TableConfig(
         name=DATE_BRANCH,

@@ -106,6 +106,36 @@ class TestValidateUpload:
         check = validate_upload(robust_read_csv(io.BytesIO(f"{header}\n{line}".encode())), BRAND)
         assert check.issues == [] and check.rows.iloc[0]["item_code"] == "007"
 
+    def test_brand_optional_keys_may_be_blank(self):
+        """Brand targets per item code only: series group, item name and pack may be blank."""
+        header = ",".join(BRAND.columns)
+        lines = [
+            "2026-12-01,AMRUT WINES RET,,SG00011640_SG00011826,GLENWALK NIP & PINT," + ",1" * len(BRAND.value_cols),
+            "2026-12-01,AMRUT WINES RET,,SG1,," + ",1" * len(BRAND.value_cols),
+        ]
+        check = validate_upload(robust_read_csv(io.BytesIO("\n".join([header, *lines]).encode())), BRAND)
+        assert check.errors == []
+        assert check.rows[["series_group", "item_name", "pack_name"]].values.tolist() == [
+            ["", "GLENWALK NIP & PINT", ""],
+            ["", "", ""],
+        ]
+
+    def test_brand_branch_and_item_code_still_required(self):
+        header = ",".join(BRAND.columns)
+        line = "2026-12-01,,,,GIN," + ",1" * len(BRAND.value_cols)
+        check = validate_upload(robust_read_csv(io.BytesIO(f"{header}\n{line}".encode())), BRAND)
+        assert problems(check) == [(2, "branch_name", "Missing value"), (2, "item_code", "Missing value")]
+
+    def test_branch_series_group_still_required(self):
+        check = validate_upload(csv("2026-11-01,A,,5"), BRANCH)
+        assert problems(check) == [(2, "series_group", "Missing value")]
+
+    def test_brand_blank_keys_duplicate_detected(self):
+        header = ",".join(BRAND.columns)
+        line = "2026-12-01,A,,SG1,," + ",1" * len(BRAND.value_cols)
+        check = validate_upload(robust_read_csv(io.BytesIO(f"{header}\n{line}\n{line}".encode())), BRAND)
+        assert [i.problem for i in check.errors] == ["Duplicate of row 3", "Duplicate of row 2"]
+
     def test_issues_frame_errors_first(self):
         raw = csv("2026-11-01,A,X,-1")
         raw["remarks"] = ""

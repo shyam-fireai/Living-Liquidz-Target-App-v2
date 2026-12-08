@@ -38,6 +38,9 @@ def _format_help(cfg: TableConfig) -> None:
         if cfg.date_col == "month"
         else "`date` must be a valid date, e.g. `2026-04-17` (or `17-04-2026`)."
     )
+    optional = (
+        f"\n- May be left blank: {', '.join(format_column(c) for c in cfg.optional_keys)}." if cfg.optional_keys else ""
+    )
     # Always visible (not collapsible) so users see the rules every time they upload.
     st.info(
         "**File format**\n\n"
@@ -45,7 +48,7 @@ def _format_help(cfg: TableConfig) -> None:
         f"- {date_rule}\n"
         "- Text values are saved in UPPER CASE; blank numbers are saved as 0.\n"
         "- Numbers may contain ₹ and commas. Negative numbers are not allowed.\n"
-        "- Each key (" + " + ".join(format_column(c) for c in cfg.key_cols) + ") may appear only once.",
+        "- Each key (" + " + ".join(format_column(c) for c in cfg.key_cols) + ") may appear only once." + optional,
         icon=":material/info:",
     )
     st.download_button(
@@ -92,13 +95,35 @@ def _show_issues(check, cfg: TableConfig, file_name: str) -> bool:
     return True
 
 
-def _show_changes(cfg: TableConfig, changes) -> None:
+def _show_counts(changes) -> None:
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Rows in file", len(changes.rows))
     c2.metric("New", changes.count(NEW))
     c3.metric("Updated", changes.count(UPDATED))
     c4.metric("Unchanged", changes.count(UNCHANGED))
 
+
+def _show_save(cfg: TableConfig, changes, has_warnings: bool, file_name: str) -> None:
+    """Save box right under the counts, so it is visible without scrolling past the details.
+    The button is always clickable; with warnings the user must tick the box first."""
+    n = len(changes.to_save)
+    with st.container(border=True):
+        st.markdown(f"**Ready to save {n} row(s)**")
+        if changes.count(UNCHANGED):
+            st.caption(f"{changes.count(UNCHANGED)} unchanged row(s) are skipped.")
+        confirmed = True
+        if has_warnings:
+            confirmed = st.checkbox("I have checked the warnings above and want to save anyway")
+        if st.button(f"Save {n} row(s)", icon=":material/save:", type="primary", key="upload_save"):
+            if confirmed:
+                _save(cfg, changes, file_name)
+            else:
+                st.warning(
+                    "Tick the box above to confirm the warnings, then click Save again.", icon=":material/warning:"
+                )
+
+
+def _show_details(cfg: TableConfig, changes) -> None:
     updated = changes.rows[changes.rows["status"] == UPDATED]
     if not updated.empty:
         with st.expander(f"What changes in the {len(updated)} updated row(s)", expanded=True):
@@ -219,18 +244,11 @@ def upload_screen(cfg: TableConfig) -> None:
         show_error("Could not compare the file with the database. Please try again.", e)
         return
 
-    _show_changes(cfg, changes)
-    if table == BRANCH_MONTHLY:
-        _show_daily_preview(changes.to_save)
-
+    _show_counts(changes)
     if changes.to_save.empty:
         st.info("Nothing to save: every row in the file already matches the database.", icon=":material/info:")
-        return
-
-    confirmed = True
-    if check.warnings:
-        confirmed = st.checkbox("I have checked the warnings above and want to save anyway")
-    n = len(changes.to_save)
-    label = f"Save {n} row(s)" + (" (unchanged rows are skipped)" if changes.count(UNCHANGED) else "")
-    if st.button(label, icon=":material/save:", type="primary", disabled=not confirmed):
-        _save(cfg, changes, uploaded.name)
+    else:
+        _show_save(cfg, changes, bool(check.warnings), uploaded.name)
+    _show_details(cfg, changes)
+    if table == BRANCH_MONTHLY:
+        _show_daily_preview(changes.to_save)
